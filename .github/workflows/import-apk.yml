@@ -1,0 +1,36 @@
+name: Import APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          URL=$(python3 -c "import json;print(json.load(open('.github/import.json'))['url'])")
+          TAG=$(python3 -c "import json;print(json.load(open('.github/import.json'))['tag'])")
+          NAME=$(python3 -c "import json;print(json.load(open('.github/import.json'))['name'])")
+          TITLE=$(python3 -c "import json;print(json.load(open('.github/import.json')).get('title','APK'))")
+          curl -fL --retry 3 -o "$NAME" "$URL"
+          SIZE=$(stat -c%s "$NAME")
+          SHA=$(sha256sum "$NAME" | cut -d' ' -f1)
+          echo "downloaded $NAME ($SIZE bytes) sha256=$SHA"
+          {
+            echo "$TITLE"
+            echo ""
+            echo "الحجم: $SIZE بايت"
+            echo "بصمة الملف (SHA-256): \`$SHA\`"
+          } > notes.md
+          gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create "$TAG" "$NAME" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes-file notes.md
